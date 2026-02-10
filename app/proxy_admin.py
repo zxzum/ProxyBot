@@ -481,9 +481,9 @@ def create_router(
             return
 
         stored_count = await storage.upsert_candidates(candidates)
-        check_targets = await storage.get_check_targets()
+        targets = await storage.get_check_targets()
 
-        if not check_targets:
+        if not targets:
             await safe_edit_message(
                 query.message,
                 "⚠️ В базе нет прокси для проверки",
@@ -493,7 +493,7 @@ def create_router(
 
         await safe_edit_message(
             query.message,
-            f"✅ Загружено и сохранено: {stored_count}\n⚡ Проверяю доступность: 0/{len(check_targets)}",
+            f"✅ Загружено и сохранено: {stored_count}\n⚡ Проверяю доступность: 0/{len(targets)}",
         )
 
         last_edit = 0.0
@@ -510,7 +510,7 @@ def create_router(
             )
 
         results = await check_targets(
-            check_targets,
+            targets,
             timeout=3.0,
             concurrency=200,
             progress_callback=progress,
