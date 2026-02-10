@@ -28,12 +28,21 @@ async def run_command(
     cwd: Path | None = None,
     timeout: int = 60,
 ) -> CommandResult:
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        cwd=str(cwd) if cwd else None,
-    )
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=str(cwd) if cwd else None,
+        )
+    except FileNotFoundError:
+        binary_name = command[0] if command else "<empty>"
+        return CommandResult(
+            ok=False,
+            stdout="",
+            stderr=f"Command not found: {binary_name}",
+            exit_code=127,
+        )
 
     try:
         stdout_raw, stderr_raw = await asyncio.wait_for(process.communicate(), timeout=timeout)
@@ -79,16 +88,50 @@ def format_uptime(uptime_seconds: int | None) -> str:
 
 
 class DockerController:
-    def __init__(self, compose_file: Path) -> None:
+    def __init__(self, compose_file: Path, docker_bin: str = "docker") -> None:
         self.compose_file = compose_file
         self.compose_cwd = compose_file.parent
+        self.docker_bin = docker_bin
+        self._resolved_docker_bin: str | None = None
         self._compose_command: list[str] | None = None
+
+    async def _detect_docker_binary(self) -> str | None:
+        if self._resolved_docker_bin is not None:
+            return self._resolved_docker_bin
+
+        candidates = [
+            self.docker_bin,
+            "docker",
+            "/usr/bin/docker",
+            "/usr/local/bin/docker",
+            "docker.io",
+            "/usr/bin/docker.io",
+        ]
+
+        seen: set[str] = set()
+        for candidate in candidates:
+            candidate = candidate.strip()
+            if not candidate or candidate in seen:
+                continue
+            seen.add(candidate)
+
+            result = await run_command([candidate, "version", "--format", "{{.Client.Version}}"], timeout=15)
+            if result.ok:
+                self._resolved_docker_bin = candidate
+                return candidate
+
+        return None
 
     async def _detect_compose_command(self) -> list[str] | None:
         if self._compose_command is not None:
             return self._compose_command
 
-        candidates = (["docker", "compose"], ["docker-compose"])
+        docker_bin = await self._detect_docker_binary()
+        candidates: list[list[str]] = []
+        if docker_bin is not None:
+            candidates.append([docker_bin, "compose"])
+        candidates.extend((["docker-compose"], ["/usr/bin/docker-compose"]))
+
         for candidate in candidates:
             result = await run_command([*candidate, "version"], timeout=15)
             if result.ok:
@@ -97,18 +140,30 @@ class DockerController:
 
         return None
 
+    async def _run_docker(self, args: list[str], timeout: int = 90) -> CommandResult:
+        docker_bin = await self._detect_docker_binary()
+        if docker_bin is None:
+            return CommandResult(
+                ok=False,
+                stdout="",
+                stderr="Docker CLI not found in container",
+                exit_code=127,
+            )
+
+        return await run_command([docker_bin, *args], timeout=timeout)
+
     async def restart_container(self, container_name: str) -> bool:
-        result = await run_command(["docker", "restart", container_name], timeout=90)
+        result = await self._run_docker(["restart", container_name], timeout=90)
         return result.ok
 
     async def stop_container(self, container_name: str) -> bool:
-        result = await run_command(["docker", "stop", container_name], timeout=90)
+        result = await self._run_docker(["stop", container_name], timeout=90)
         if result.ok or _is_not_found_error(result.stderr):
             return True
         return False
 
     async def remove_container(self, container_name: str) -> bool:
-        result = await run_command(["docker", "rm", container_name], timeout=90)
+        result = await self._run_docker(["rm", container_name], timeout=90)
         if result.ok or _is_not_found_error(result.stderr):
             return True
         return False
@@ -130,7 +185,7 @@ class DockerController:
         return result.ok
 
     async def inspect_container(self, container_name: str) -> dict | None:
-        result = await run_command(["docker", "inspect", container_name], timeout=30)
+        result = await self._run_docker(["inspect", container_name], timeout=30)
         if not result.ok:
             return None
 
@@ -144,7 +199,7 @@ class DockerController:
         return payload[0]
 
     async def get_container_status(self, container_name: str) -> ProxyContainerStatus:
-        result = await run_command(["docker", "inspect", container_name], timeout=30)
+        result = await self._run_docker(["inspect", container_name], timeout=30)
         if not result.ok:
             return ProxyContainerStatus(exists=False, running=False, uptime_seconds=None, restart_count=0)
 

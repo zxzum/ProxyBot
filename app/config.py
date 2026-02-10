@@ -79,6 +79,7 @@ class Settings:
     env_path: Path
     compose_file: Path
     db_path: Path
+    docker_bin: str
     mtproto_container_name: str
     mtproto_service_name: str
     mtproto_public_port: int
@@ -108,6 +109,7 @@ class Settings:
             env_path=env_path,
             compose_file=compose_file,
             db_path=db_path,
+            docker_bin=os.getenv("DOCKER_BIN", "docker").strip() or "docker",
             mtproto_container_name=os.getenv("MTPROTO_CONTAINER", "mtproto-proxy"),
             mtproto_service_name=os.getenv("MTPROTO_SERVICE", "mtproto-proxy"),
             mtproto_public_port=public_port,

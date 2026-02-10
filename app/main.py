@@ -55,7 +55,7 @@ async def run() -> None:
     storage = ProxyStorage(settings.db_path)
     await storage.init()
 
-    docker = DockerController(settings.compose_file)
+    docker = DockerController(settings.compose_file, docker_bin=settings.docker_bin)
 
     bot = Bot(token=settings.bot_token)
     dispatcher = Dispatcher()

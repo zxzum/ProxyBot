@@ -116,6 +116,9 @@ Then put that value into `DOCKER_GID` and restart:
 docker compose up -d --build
 ```
 
+If your distro exposes Docker CLI under a non-standard name/path, set `DOCKER_BIN` in `.env`
+(for example `DOCKER_BIN=/usr/bin/docker` or `DOCKER_BIN=docker.io`).
+
 ## Bot Usage
 
 1. Open your bot in Telegram.

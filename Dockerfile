@@ -8,6 +8,8 @@ RUN apt-get update \
         ca-certificates \
         docker.io \
         docker-compose \
+    && if [ ! -x /usr/bin/docker ] && [ -x /usr/bin/docker.io ]; then ln -s /usr/bin/docker.io /usr/bin/docker; fi \
+    && command -v docker \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
