@@ -1,0 +1,43 @@
+version: "3.9"
+
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mtproto-admin-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      COMPOSE_FILE: /app/docker-compose.yml
+      DB_PATH: /app/data/proxies.db
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./.env:/app/.env
+      - ./data:/app/data
+    user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
+    group_add:
+      - "${DOCKER_GID:-998}"
+    depends_on:
+      - mtproto-proxy
+    networks:
+      - app-net
+
+  mtproto-proxy:
+    image: telegrammessenger/proxy
+    container_name: mtproto-proxy
+    restart: unless-stopped
+    ports:
+      - "9443:443"
+    environment:
+      SECRET: ${MTPROTO_SECRET}
+      TAG: finland
+      WORKERS: "2"
+    networks:
+      - app-net
+
+networks:
+  app-net:
+    driver: bridge
